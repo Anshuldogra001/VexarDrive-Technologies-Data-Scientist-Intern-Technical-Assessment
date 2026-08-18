@@ -1,0 +1,2386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VEXAR — Vehicle Health Console</title>
+<style>
+:root{
+  --bg:#101215;
+  --bg-grad: radial-gradient(1200px 600px at 15% -10%, #1b2530 0%, #101215 55%);
+  --surface:#1B1E23;
+  --surface-2:#22262C;
+  --surface-3:#282D34;
+  --border:#31363E;
+  --border-soft:#262A31;
+  --text:#ECEEF1;
+  --text-muted:#9199A3;
+  --text-dim:#5E6670;
+  --amber:#F0A93A;
+  --amber-soft:rgba(240,169,58,0.14);
+  --safe:#4FB37C;
+  --safe-soft:rgba(79,179,124,0.14);
+  --moderate:#E3A83B;
+  --moderate-soft:rgba(227,168,59,0.14);
+  --risk:#E2543D;
+  --risk-soft:rgba(226,84,61,0.14);
+  --lane:#F2C744;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --radius: 10px;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--bg-grad), var(--bg);
+  color:var(--text);
+  font-family:var(--sans);
+  -webkit-font-smoothing:antialiased;
+  min-height:100vh;
+}
+.app{max-width:1320px;margin:0 auto;padding:28px 24px 80px;}
+
+/* ---------- topbar ---------- */
+.topbar{
+  display:flex; justify-content:space-between; align-items:flex-end;
+  border-bottom:1px solid var(--border); padding-bottom:18px; margin-bottom:22px;
+  position:relative;
+}
+.topbar::before{
+  content:""; position:absolute; left:0; right:0; bottom:-2px; height:3px;
+  background: repeating-linear-gradient(90deg, var(--lane) 0 26px, transparent 26px 46px);
+  opacity:0.55;
+}
+.brand-row{display:flex; align-items:center; gap:12px;}
+.brand-mark{
+  width:34px;height:34px;border-radius:8px;
+  background:linear-gradient(145deg,var(--amber),#c9822a);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono); font-weight:700; color:#1a1204; font-size:13px;
+  flex:none;
+}
+.eyebrow{
+  font-family:var(--mono); font-size:11px; letter-spacing:0.14em; text-transform:uppercase;
+  color:var(--text-dim); margin:0 0 6px;
+}
+h1.page-title{font-size:26px; margin:0; font-weight:700; letter-spacing:-0.01em;}
+.page-sub{color:var(--text-muted); font-size:13.5px; margin-top:6px; max-width:640px; line-height:1.5;}
+.topbar-right{text-align:right; font-family:var(--mono); font-size:12px; color:var(--text-muted);}
+.topbar-right .val{color:var(--text); font-size:14px; font-weight:600;}
+.tabs{display:flex; gap:8px; margin-top:14px;}
+.tab-link{
+  font-family:var(--mono); font-size:11.5px; letter-spacing:0.05em; text-transform:uppercase;
+  padding:7px 13px; border-radius:7px; border:1px solid var(--border); color:var(--text-muted);
+  text-decoration:none; transition:all .15s ease;
+}
+.tab-link.active{background:var(--amber-soft); border-color:rgba(240,169,58,0.4); color:var(--amber);}
+.tab-link:hover{color:var(--text); border-color:var(--text-dim);}
+
+/* ---------- kpi row ---------- */
+.kpi-row{display:grid; grid-template-columns: 1.15fr repeat(4, 1fr); gap:14px; margin-bottom:22px;}
+.card{
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+  padding:16px 18px;
+}
+.kpi-label{font-family:var(--mono); font-size:10.5px; letter-spacing:0.1em; text-transform:uppercase; color:var(--text-dim); margin-bottom:8px;}
+.kpi-value{font-family:var(--mono); font-size:28px; font-weight:700; line-height:1; color:var(--text);}
+.kpi-value small{font-size:13px; color:var(--text-muted); font-weight:500;}
+.kpi-note{font-size:11.5px; color:var(--text-muted); margin-top:6px; line-height:1.4;}
+.kpi-gauge-card{grid-row: span 1; display:flex; align-items:center; gap:14px;}
+.kpi-gauge-card .gauge-text{flex:1;}
+.tier-pill{display:inline-flex; align-items:center; gap:5px; font-family:var(--mono); font-size:10.5px; padding:2px 8px; border-radius:20px; font-weight:600; letter-spacing:0.02em;}
+.tier-pill.safe, .tier-pill.good{background:var(--safe-soft); color:var(--safe);}
+.tier-pill.moderate, .tier-pill.watch{background:var(--moderate-soft); color:var(--moderate);}
+.tier-pill.risk, .tier-pill.service{background:var(--risk-soft); color:var(--risk);}
+.dot{width:6px;height:6px;border-radius:50%; background:currentColor; display:inline-block;}
+
+/* ---------- main grid ---------- */
+.main-grid{display:grid; grid-template-columns: 420px 1fr; gap:16px; margin-bottom:16px;}
+.panel{background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:18px 20px;}
+.panel-head{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:14px;}
+.panel-title{font-size:14.5px; font-weight:700; margin:0;}
+.panel-hint{font-family:var(--mono); font-size:10.5px; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.06em;}
+
+/* leaderboard */
+.sort-bar{display:flex; gap:6px; margin-bottom:12px;}
+.sort-btn{
+  font-family:var(--mono); font-size:10.5px; text-transform:uppercase; letter-spacing:0.04em;
+  background:var(--surface-2); border:1px solid var(--border); color:var(--text-muted);
+  padding:5px 10px; border-radius:6px; cursor:pointer;
+}
+.sort-btn.active{color:var(--amber); border-color:rgba(240,169,58,0.4); background:var(--amber-soft);}
+.board{max-height:640px; overflow-y:auto; padding-right:4px;}
+.board::-webkit-scrollbar{width:6px;}
+.board::-webkit-scrollbar-thumb{background:var(--border); border-radius:4px;}
+.board-row{
+  display:grid; grid-template-columns: 26px 1fr 44px; align-items:center; gap:10px;
+  padding:8px 6px; border-radius:7px; cursor:pointer; border:1px solid transparent;
+}
+.board-row:hover{background:var(--surface-2);}
+.board-row.selected{background:var(--surface-3); border-color:var(--border);}
+.rank-num{font-family:var(--mono); font-size:11px; color:var(--text-dim); text-align:right;}
+.board-mid{min-width:0;}
+.board-name-row{display:flex; justify-content:space-between; align-items:baseline; margin-bottom:4px;}
+.board-name{font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.board-sub{font-family:var(--mono); font-size:10px; color:var(--text-dim);}
+.board-bar-track{height:6px; background:var(--surface-3); border-radius:4px; overflow:hidden;}
+.board-bar-fill{height:100%; border-radius:4px;}
+.board-score{font-family:var(--mono); font-size:13px; font-weight:700; text-align:right;}
+
+/* detail panel */
+.detail-header{display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;}
+.detail-name{font-size:17px; font-weight:700;}
+.detail-meta{font-family:var(--mono); font-size:11px; color:var(--text-muted); margin-top:4px;}
+.detail-score{text-align:right;}
+.detail-score-val{font-family:var(--mono); font-size:30px; font-weight:800;}
+.detail-grid{display:grid; grid-template-columns: 240px 1fr; gap:20px; margin-top:14px;}
+.metric-row{display:grid; grid-template-columns: 110px 1fr 60px; gap:10px; align-items:center; padding:7px 0; border-bottom:1px solid var(--border-soft);}
+.metric-row:last-child{border-bottom:none;}
+.metric-label{font-size:11.5px; color:var(--text-muted);}
+.metric-track{height:7px; background:var(--surface-3); border-radius:4px; position:relative;}
+.metric-fill{position:absolute; left:0; top:0; height:100%; border-radius:4px;}
+.metric-avgmark{position:absolute; top:-3px; width:2px; height:13px; background:var(--text-dim);}
+.metric-val{font-family:var(--mono); font-size:11.5px; text-align:right;}
+.narrative{font-size:12.5px; color:var(--text-muted); line-height:1.6; margin-top:14px; padding-top:14px; border-top:1px solid var(--border-soft);}
+.narrative b{color:var(--text); font-weight:600;}
+
+/* scatter panel */
+.scatter-wrap{position:relative;}
+.legend-row{display:flex; gap:16px; margin-bottom:10px; flex-wrap:wrap;}
+.legend-item{display:flex; align-items:center; gap:6px; font-family:var(--mono); font-size:10.5px; color:var(--text-muted);}
+.legend-swatch{width:9px;height:9px;border-radius:50%;}
+.tooltip{
+  position:absolute; pointer-events:none; background:var(--surface-3); border:1px solid var(--border);
+  padding:8px 10px; border-radius:7px; font-size:11.5px; opacity:0; transition:opacity .1s; z-index:10;
+  font-family:var(--mono); white-space:nowrap; box-shadow:0 8px 24px rgba(0,0,0,0.4);
+}
+.tooltip b{display:block; font-size:12px; margin-bottom:3px; font-family:var(--sans);}
+
+/* methodology */
+.method-grid{display:grid; grid-template-columns:repeat(2,1fr); gap:14px; margin-top:6px;}
+.method-item{background:var(--surface-2); border:1px solid var(--border-soft); border-radius:8px; padding:13px 15px;}
+.method-item h4{margin:0 0 6px; font-size:12.5px; display:flex; align-items:center; gap:7px;}
+.method-item h4 .swatch{width:8px;height:8px;border-radius:2px;}
+.method-item p{margin:0; font-size:12px; color:var(--text-muted); line-height:1.55;}
+.method-item .fx{font-family:var(--mono); font-size:11px; color:var(--amber); display:block; margin-top:6px;}
+.assumptions{margin-top:16px; padding-top:16px; border-top:1px solid var(--border-soft);}
+.assumptions ul{margin:8px 0 0; padding-left:18px; font-size:12px; color:var(--text-muted); line-height:1.7;}
+.assumptions li{margin-bottom:4px;}
+
+footer.foot{margin-top:26px; padding-top:16px; border-top:1px solid var(--border); font-size:11.5px; color:var(--text-dim); display:flex; justify-content:space-between;}
+
+@media (max-width: 980px){
+  .kpi-row{grid-template-columns:repeat(2,1fr);}
+  .main-grid{grid-template-columns:1fr;}
+  .method-grid{grid-template-columns:1fr;}
+  .detail-grid{grid-template-columns:1fr;}
+}
+
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div>
+      <div class="brand-row">
+        <div class="brand-mark">VX</div>
+        <div>
+          <p class="eyebrow">VexarDrive Technologies · Fleet Intelligence</p>
+          <h1 class="page-title">Vehicle Health Console</h1>
+        </div>
+      </div>
+      <p class="page-sub">Mechanical-wear scoring for 30 two-wheelers, built from vibration signatures in the accelerometer/gyroscope stream and usage-since-service. Click any vehicle to inspect its sensor fingerprint.</p>
+      <div class="tabs">
+        <span class="tab-link" style="opacity:0.55;cursor:default;">← Driver Behaviour (companion dashboard)</span>
+        <span class="tab-link active">Vehicle Health</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      Fleet snapshot as of<br><span class="val">06 Aug 2026</span>
+    </div>
+  </div>
+
+  <div class="kpi-row">
+    <div class="card kpi-gauge-card">
+      <div id="fleetGauge" style="width:120px;flex:none;"></div>
+      <div class="gauge-text">
+        <div class="kpi-label">Fleet Avg Health Risk</div>
+        <div class="kpi-note">Terciles: <b style="color:var(--safe)">Good</b> ≤24.9 · <b style="color:var(--moderate)">Watch</b> ≤36.6 · <b style="color:var(--risk)">Service Now</b> above</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Vehicles Tracked</div>
+      <div class="kpi-value" id="kNVehicles">–</div>
+      <div class="kpi-note">All two-wheelers (scooter/motorcycle)</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Fleet Distance This Week</div>
+      <div class="kpi-value" id="kKm">–<small> km</small></div>
+      <div class="kpi-note" id="kOdoRange">–</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Vibration ↔ Mileage Fit</div>
+      <div class="kpi-value" id="kR2">–</div>
+      <div class="kpi-note">R² of vertical-vibration vs. odometer regression — validates vibration as a wear proxy</div>
+    </div>
+    <div class="card" style="display:flex;align-items:center;gap:12px;">
+      <div id="tierDonut" style="width:76px;flex:none;"></div>
+      <div>
+        <div class="kpi-label">Health Tier Mix</div>
+        <div style="display:flex;flex-direction:column;gap:3px;margin-top:4px;">
+          <span class="tier-pill good"><span class="dot"></span>Good · <span id="cGood">–</span></span>
+          <span class="tier-pill watch"><span class="dot"></span>Watch · <span id="cWatch">–</span></span>
+          <span class="tier-pill service"><span class="dot"></span>Service now · <span id="cService">–</span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <div class="panel">
+      <div class="panel-head">
+        <h3 class="panel-title">Vehicle leaderboard</h3>
+        <span class="panel-hint">n = 30</span>
+      </div>
+      <div class="sort-bar">
+        <button class="sort-btn active" data-sort="health_risk_score">Health risk</button>
+        <button class="sort-btn" data-sort="Odometer_KM_Start_of_Week">Odometer</button>
+        <button class="sort-btn" data-sort="days_since_service">Days since service</button>
+      </div>
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="panel" id="detailPanel"></div>
+  </div>
+
+  <div class="panel" style="margin-bottom:16px;">
+    <div class="panel-head">
+      <h3 class="panel-title">Vertical vibration vs. odometer reading</h3>
+      <span class="panel-hint">Bubble size = steering/frame vibration</span>
+    </div>
+    <div class="legend-row">
+      <span class="legend-item"><span class="legend-swatch" style="background:#4FB37C"></span>Good</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:#E3A83B"></span>Watch</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:#E2543D"></span>Service now</span>
+      <span class="legend-item"><span style="width:16px;height:0;border-top:2px dashed #F0A93A;display:inline-block;"></span>Fleet trend line</span>
+    </div>
+    <div class="scatter-wrap" id="scatterWrap">
+      <div id="scatter"></div>
+      <div class="tooltip" id="scatterTip"></div>
+    </div>
+    <p style="font-size:11.5px;color:var(--text-muted);margin-top:10px;line-height:1.6;">
+      Vertical accelerometer noise (Accel_Z std-dev) rises with odometer reading fleet-wide (R² noted above) — expected, since suspension and tires wear with distance. The dashed line is that fleet-wide trend. Vehicles sitting <b>above</b> the line are vibrating more than their mileage alone predicts — a residual worth a physical inspection even if their raw mileage looks unremarkable.
+    </p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <h3 class="panel-title">Methodology &amp; how each number was derived</h3>
+      <span class="panel-hint">Read before scheduling a workshop visit</span>
+    </div>
+    <div class="method-grid">
+      <div class="method-item">
+        <h4><span class="swatch" style="background:var(--amber)"></span>Vertical vibration</h4>
+        <p>Standard deviation of the vertical accelerometer axis (Accel_Z, gravity-aligned when the phone sits still at ~1.0g) across every telemetry reading for that vehicle. Higher scatter around 1g reflects more road-shock reaching the chassis — a standard proxy for suspension, wheel-bearing and tyre condition in the absence of a dedicated vibration sensor.</p>
+        <span class="fx">metric = std(Accel_Z) across all trips on that vehicle</span>
+      </div>
+      <div class="method-item">
+        <h4><span class="swatch" style="background:var(--amber)"></span>Vibration residual (the key signal)</h4>
+        <p>A simple linear fit of vibration against odometer reading (R² = 0.59, shown above) captures the "expected" vibration for a bike of that mileage. The residual — actual minus expected — flags vehicles vibrating more than their mileage explains: it separates "old and fine" from "hiding a problem." Weighted highest (35%) in the composite score for exactly that reason.</p>
+        <span class="fx">residual = accelz_std − (β₀ + β₁ × odometer_km)</span>
+      </div>
+      <div class="method-item">
+        <h4><span class="swatch" style="background:var(--amber)"></span>Steering / frame vibration</h4>
+        <p>Average standard deviation of the two horizontal gyroscope axes (roll/pitch rate). This correlates strongly with vertical vibration (r≈0.85) and with odometer (r≈0.6–0.68) in this fleet, consistent with handlebar looseness or worn head-bearings compounding as a bike ages — an independent-ish confirmation of the same wear signal.</p>
+        <span class="fx">metric = avg(std(Gyro_X), std(Gyro_Y))</span>
+      </div>
+      <div class="method-item">
+        <h4><span class="swatch" style="background:var(--amber)"></span>Usage since last service</h4>
+        <p>This week's average daily distance (from the Trips sheet) is extrapolated across the days elapsed since Last_Service_Date to estimate km ridden since the last workshop visit. This assumes steady usage — a real deployment would use full daily-odometer logs instead of a one-week extrapolation.</p>
+        <span class="fx">est. km since service = (week_km ÷ 7) × days_since_service</span>
+      </div>
+      <div class="method-item">
+        <h4><span class="swatch" style="background:var(--text)"></span>Composite health-risk score (0–100)</h4>
+        <p>Five components min-max normalised across the 30 vehicles, then weighted: vibration residual 35%, raw vertical vibration 15%, steering vibration 20%, est. km-since-service 20%, days-since-service 10%. The residual dominates because it's the least confounded by mileage alone.</p>
+        <span class="fx">score = Σ (normalised component × weight)</span>
+      </div>
+      <div class="method-item">
+        <h4><span class="swatch" style="background:var(--text)"></span>Health tiers</h4>
+        <p>Vehicles are split into tiers at the 33rd/66th percentile of the score (terciles) — 10 vehicles per tier by construction. "Service Now" means relatively highest priority in this fleet this week, not a certified mechanical fault; it's a triage list, not a diagnosis.</p>
+      </div>
+    </div>
+    <div class="assumptions">
+      <h4 style="margin:0 0 4px;font-size:12.5px;">Assumptions &amp; limitations</h4>
+      <ul>
+        <li>Vibration is a <b>correlational</b> proxy for wear, not a confirmed diagnosis — a phone's IMU can't distinguish suspension wear from a pothole-heavy route that week. Field verification is required before any maintenance action.</li>
+        <li>Km-since-service is estimated from one week's average daily distance extrapolated backward; a rider who was on leave for part of that window would distort the estimate for their assigned vehicle.</li>
+        <li>Phone mounting position/orientation is assumed constant across trips and vehicles — no calibration metadata exists to confirm this, and a loosely mounted phone would itself look like "vibration."</li>
+        <li>Riders are not perfectly 1:1 with vehicles (Trips.Vehicle_ID can differ from a driver's Primary_Vehicle_ID), so a vehicle's signature is a mix of whoever rode it that week — rider behaviour and vehicle condition are not fully separable from this data alone.</li>
+        <li>One week of data is short for a wear trend; day-by-day vibration within the week was checked and shows no consistent within-week drift (as expected over just 5–7 days) — the score is a cross-sectional snapshot, not a degradation trend.</li>
+        <li>No odometer reading at end-of-week, engine-temperature, fuel, or fault-code data exists in this dataset, all of which would materially improve a real predictive-maintenance model.</li>
+      </ul>
+    </div>
+  </div>
+
+  <footer class="foot">
+    <span>VEXAR Fleet Intelligence · Vehicle Health Console</span>
+    <span id="lastEl">—</span>
+  </footer>
+</div>
+
+<script>
+const DATA = {
+  "drivers": [
+    {
+      "Driver_ID": "D06",
+      "Driver_Name": "Bhavani Raj",
+      "Age": 34,
+      "Gender": "Female",
+      "License_Experience_Years": 14,
+      "Home_Hub": "Electronic City",
+      "rank": 1,
+      "risk_score": 77.7,
+      "risk_tier": "High Risk",
+      "n_trips": 15,
+      "total_km": 213.05,
+      "brake_per_100km": 4.693733865289838,
+      "accel_per_100km": 3.285613705702886,
+      "corner_per_100km": 29.101149964796996,
+      "swerve_per_100km": 13.61182820934053,
+      "speeding_pct_time": 3.404255319148936,
+      "avg_speed": 25.573333333333334,
+      "max_speed": 73.6,
+      "harsh_brake": 10,
+      "harsh_accel": 7,
+      "harsh_corner": 62,
+      "swerve": 29,
+      "speeding_min": 16,
+      "n_brake": 79.97535789720722,
+      "n_accel": 35.11224154018896,
+      "n_corner": 67.78230190865678,
+      "n_swerve": 89.76942161211274,
+      "n_speed": 96.68085106382979
+    },
+    {
+      "Driver_ID": "D14",
+      "Driver_Name": "Rajesh Subramaniam",
+      "Age": 31,
+      "Gender": "Male",
+      "License_Experience_Years": 2,
+      "Home_Hub": "Rajajinagar",
+      "rank": 2,
+      "risk_score": 77.3,
+      "risk_tier": "High Risk",
+      "n_trips": 15,
+      "total_km": 164.23000000000002,
+      "brake_per_100km": 1.8267064482737623,
+      "accel_per_100km": 4.871217195396699,
+      "corner_per_100km": 42.01424831029653,
+      "swerve_per_100km": 14.00474943676551,
+      "speeding_pct_time": 3.5211267605633805,
+      "avg_speed": 25.426666666666666,
+      "max_speed": 65.5,
+      "harsh_brake": 3,
+      "harsh_accel": 8,
+      "harsh_corner": 69,
+      "swerve": 23,
+      "speeding_min": 15,
+      "n_brake": 31.124794495524565,
+      "n_accel": 54.901432642872784,
+      "n_corner": 100.0,
+      "n_swerve": 92.72251554377294,
+      "n_speed": 100.0
+    },
+    {
+      "Driver_ID": "D19",
+      "Driver_Name": "Senthil Pillai",
+      "Age": 39,
+      "Gender": "Male",
+      "License_Experience_Years": 1,
+      "Home_Hub": "Attibele",
+      "rank": 3,
+      "risk_score": 75.6,
+      "risk_tier": "High Risk",
+      "n_trips": 15,
+      "total_km": 136.31,
+      "brake_per_100km": 5.868975130217886,
+      "accel_per_100km": 2.934487565108943,
+      "corner_per_100km": 33.01298510747561,
+      "swerve_per_100km": 14.672437825544716,
+      "speeding_pct_time": 1.7751479289940828,
+      "avg_speed": 24.573333333333334,
+      "max_speed": 63.3,
+      "harsh_brake": 8,
+      "harsh_accel": 4,
+      "harsh_corner": 45,
+      "swerve": 20,
+      "speeding_min": 6,
+      "n_brake": 100.0,
+      "n_accel": 30.729996961058305,
+      "n_corner": 77.54218448972998,
+      "n_swerve": 97.74068812270372,
+      "n_speed": 50.41420118343195
+    },
+    {
+      "Driver_ID": "D03",
+      "Driver_Name": "Vignesh Murugan",
+      "Age": 35,
+      "Gender": "Male",
+      "License_Experience_Years": 1,
+      "Home_Hub": "Bommanahalli",
+      "rank": 4,
+      "risk_score": 74.6,
+      "risk_tier": "High Risk",
+      "n_trips": 15,
+      "total_km": 200.36,
+      "brake_per_100km": 2.9946097025354357,
+      "accel_per_100km": 8.484727490517068,
+      "corner_per_100km": 34.937113196246756,
+      "swerve_per_100km": 14.973048512677181,
+      "speeding_pct_time": 1.2448132780082988,
+      "avg_speed": 22.853333333333335,
+      "max_speed": 68.8,
+      "harsh_brake": 6,
+      "harsh_accel": 17,
+      "harsh_corner": 70,
+      "swerve": 30,
+      "speeding_min": 6,
+      "n_brake": 51.02440606907565,
+      "n_accel": 100.0,
+      "n_corner": 82.34281220853823,
+      "n_swerve": 100.0,
+      "n_speed": 35.35269709543568
+    },
+    {
+      "Driver_ID": "D23",
+      "Driver_Name": "Kavya Pillai",
+      "Age": 32,
+      "Gender": "Male",
+      "License_Experience_Years": 11,
+      "Home_Hub": "Yeshwanthpur",
+      "rank": 5,
+      "risk_score": 72.1,
+      "risk_tier": "High Risk",
+      "n_trips": 15,
+      "total_km": 197.79,
+      "brake_per_100km": 3.539107133828809,
+      "accel_per_100km": 2.5279336670205774,
+      "corner_per_100km": 29.82961727084281,
+      "swerve_per_100km": 13.145255068507003,
+      "speeding_pct_time": 3.50109409190372,
+      "avg_speed": 24.720000000000002,
+      "max_speed": 70.2,
+      "harsh_brake": 7,
+      "harsh_accel": 5,
+      "harsh_corner": 59,
+      "swerve": 26,
+      "speeding_min": 16,
+      "n_brake": 60.301961676525615,
+      "n_accel": 25.655983921161862,
+      "n_corner": 69.59980063031547,
+      "n_swerve": 86.26277902143163,
+      "n_speed": 99.43107221006564
+    },
+    {
+      "Driver_ID": "D24",
+      "Driver_Name": "Lakshmi Iyer",
+      "Age": 32,
+      "Gender": "Female",
+      "License_Experience_Years": 3,
+      "Home_Hub": "Bellandur",
+      "rank": 6,
+      "risk_score": 68.1,
+      "risk_tier": "High Risk",
+      "n_trips": 15,
+      "total_km": 214.22,
+      "brake_per_100km": 5.134908038465129,
+      "accel_per_100km": 3.7344785734291848,
+      "corner_per_100km": 24.274110727289703,
+      "swerve_per_100km": 11.670245541966203,
+      "speeding_pct_time": 2.391304347826087,
+      "avg_speed": 26.64,
+      "max_speed": 69.3,
+      "harsh_brake": 11,
+      "harsh_accel": 8,
+      "harsh_corner": 52,
+      "swerve": 25,
+      "speeding_min": 11,
+      "n_brake": 87.49241434039772,
+      "n_accel": 40.714318417827464,
+      "n_corner": 55.73901929219023,
+      "n_swerve": 75.1769903749012,
+      "n_speed": 67.91304347826086
+    },
+    {
+      "Driver_ID": "D01",
+      "Driver_Name": "Meena Iyer",
+      "Age": 36,
+      "Gender": "Male",
+      "License_Experience_Years": 7,
+      "Home_Hub": "Rajajinagar",
+      "rank": 7,
+      "risk_score": 49.7,
+      "risk_tier": "High Risk",
+      "n_trips": 15,
+      "total_km": 185.37,
+      "brake_per_100km": 5.394616173059287,
+      "accel_per_100km": 1.6183848519177861,
+      "corner_per_100km": 15.104925284566004,
+      "swerve_per_100km": 12.407617198036359,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 25.366666666666667,
+      "max_speed": 54.4,
+      "harsh_brake": 10,
+      "harsh_accel": 3,
+      "harsh_corner": 28,
+      "swerve": 23,
+      "speeding_min": 0,
+      "n_brake": 91.91751631871392,
+      "n_accel": 14.30432164475978,
+      "n_corner": 32.862244064952264,
+      "n_swerve": 80.71888429900784,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D12",
+      "Driver_Name": "Praveen Murugan",
+      "Age": 44,
+      "Gender": "Female",
+      "License_Experience_Years": 7,
+      "Home_Hub": "HSR Layout",
+      "rank": 8,
+      "risk_score": 47.2,
+      "risk_tier": "High Risk",
+      "n_trips": 15,
+      "total_km": 168.85,
+      "brake_per_100km": 2.9612081729345574,
+      "accel_per_100km": 2.368966538347646,
+      "corner_per_100km": 21.320698845128813,
+      "swerve_per_100km": 11.252591057151317,
+      "speeding_pct_time": 0.8333333333333334,
+      "avg_speed": 24.82,
+      "max_speed": 64.5,
+      "harsh_brake": 5,
+      "harsh_accel": 4,
+      "harsh_corner": 36,
+      "swerve": 19,
+      "speeding_min": 3,
+      "n_brake": 50.45528575658869,
+      "n_accel": 23.671987979679017,
+      "n_corner": 48.37036695074751,
+      "n_swerve": 72.03800770216434,
+      "n_speed": 23.666666666666668
+    },
+    {
+      "Driver_ID": "D04",
+      "Driver_Name": "Ganesh Kannan",
+      "Age": 30,
+      "Gender": "Female",
+      "License_Experience_Years": 1,
+      "Home_Hub": "HSR Layout",
+      "rank": 9,
+      "risk_score": 46.9,
+      "risk_tier": "High Risk",
+      "n_trips": 15,
+      "total_km": 203.01,
+      "brake_per_100km": 4.925865720900449,
+      "accel_per_100km": 1.9703462883601794,
+      "corner_per_100km": 10.836904585980987,
+      "swerve_per_100km": 12.31466430225112,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 24.293333333333333,
+      "max_speed": 51.6,
+      "harsh_brake": 10,
+      "harsh_accel": 4,
+      "harsh_corner": 22,
+      "swerve": 25,
+      "speeding_min": 0,
+      "n_brake": 83.93059455199251,
+      "n_accel": 18.69699116889068,
+      "n_corner": 22.213691824773644,
+      "n_swerve": 80.02027446753458,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D25",
+      "Driver_Name": "Deepa Pillai",
+      "Age": 40,
+      "Gender": "Male",
+      "License_Experience_Years": 4,
+      "Home_Hub": "Rajajinagar",
+      "rank": 10,
+      "risk_score": 43.8,
+      "risk_tier": "High Risk",
+      "n_trips": 15,
+      "total_km": 206.6,
+      "brake_per_100km": 3.388189738625363,
+      "accel_per_100km": 4.356243949661181,
+      "corner_per_100km": 14.520813165537271,
+      "swerve_per_100km": 10.648596321393997,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 23.19333333333333,
+      "max_speed": 51.1,
+      "harsh_brake": 7,
+      "harsh_accel": 9,
+      "harsh_corner": 30,
+      "swerve": 22,
+      "speeding_min": 0,
+      "n_brake": 57.7305179090029,
+      "n_accel": 48.47428737050873,
+      "n_corner": 31.40490614349818,
+      "n_swerve": 67.4985400826395,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D15",
+      "Driver_Name": "Meena Velu",
+      "Age": 24,
+      "Gender": "Male",
+      "License_Experience_Years": 7,
+      "Home_Hub": "Bellandur",
+      "rank": 11,
+      "risk_score": 42.5,
+      "risk_tier": "Moderate",
+      "n_trips": 15,
+      "total_km": 235.78,
+      "brake_per_100km": 2.9688692849266265,
+      "accel_per_100km": 4.2412418356094665,
+      "corner_per_100km": 10.603104589023667,
+      "swerve_per_100km": 11.45135295614556,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 22.546666666666667,
+      "max_speed": 52.5,
+      "harsh_brake": 7,
+      "harsh_accel": 10,
+      "harsh_corner": 25,
+      "swerve": 27,
+      "speeding_min": 0,
+      "n_brake": 50.58582152854355,
+      "n_accel": 47.03899864481257,
+      "n_corner": 21.630369564368717,
+      "n_swerve": 73.53185053069217,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D21",
+      "Driver_Name": "Vignesh Raj",
+      "Age": 28,
+      "Gender": "Male",
+      "License_Experience_Years": 13,
+      "Home_Hub": "MG Road",
+      "rank": 12,
+      "risk_score": 40.4,
+      "risk_tier": "Moderate",
+      "n_trips": 15,
+      "total_km": 201.79,
+      "brake_per_100km": 2.4778234798552954,
+      "accel_per_100km": 4.460082263739531,
+      "corner_per_100km": 11.397988007334357,
+      "swerve_per_100km": 10.40685861539224,
+      "speeding_pct_time": 0.211864406779661,
+      "avg_speed": 24.826666666666664,
+      "max_speed": 59.5,
+      "harsh_brake": 5,
+      "harsh_accel": 9,
+      "harsh_corner": 23,
+      "swerve": 21,
+      "speeding_min": 1,
+      "n_brake": 42.21901481738441,
+      "n_accel": 49.770245820671946,
+      "n_corner": 23.613574005607564,
+      "n_swerve": 65.68170224640029,
+      "n_speed": 6.016949152542372
+    },
+    {
+      "Driver_ID": "D20",
+      "Driver_Name": "Sathish Iyer",
+      "Age": 24,
+      "Gender": "Male",
+      "License_Experience_Years": 3,
+      "Home_Hub": "Attibele",
+      "rank": 13,
+      "risk_score": 35.1,
+      "risk_tier": "Moderate",
+      "n_trips": 15,
+      "total_km": 189.45999999999998,
+      "brake_per_100km": 2.639079489074211,
+      "accel_per_100km": 1.5834476934445267,
+      "corner_per_100km": 19.00137232133432,
+      "swerve_per_100km": 9.50068616066716,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 24.5,
+      "max_speed": 49.9,
+      "harsh_brake": 5,
+      "harsh_accel": 3,
+      "harsh_corner": 36,
+      "swerve": 18,
+      "speeding_min": 0,
+      "n_brake": 44.96661564446321,
+      "n_accel": 13.868286967675667,
+      "n_corner": 42.583733896496966,
+      "n_swerve": 58.87114534515169,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D17",
+      "Driver_Name": "Arun Subramaniam",
+      "Age": 32,
+      "Gender": "Male",
+      "License_Experience_Years": 11,
+      "Home_Hub": "Electronic City",
+      "rank": 14,
+      "risk_score": 33.8,
+      "risk_tier": "Moderate",
+      "n_trips": 15,
+      "total_km": 225.58,
+      "brake_per_100km": 2.65981026686763,
+      "accel_per_100km": 2.65981026686763,
+      "corner_per_100km": 16.402163312350385,
+      "swerve_per_100km": 8.422732511747496,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 25.259999999999998,
+      "max_speed": 52.0,
+      "harsh_brake": 6,
+      "harsh_accel": 6,
+      "harsh_corner": 37,
+      "swerve": 19,
+      "speeding_min": 0,
+      "n_brake": 45.319842184590826,
+      "n_accel": 27.301875377196332,
+      "n_corner": 36.098804494799275,
+      "n_swerve": 50.76952558768153,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D07",
+      "Driver_Name": "Kavya Pillai",
+      "Age": 31,
+      "Gender": "Male",
+      "License_Experience_Years": 12,
+      "Home_Hub": "Bommanahalli",
+      "rank": 15,
+      "risk_score": 33.1,
+      "risk_tier": "Moderate",
+      "n_trips": 15,
+      "total_km": 217.02,
+      "brake_per_100km": 2.764722145424385,
+      "accel_per_100km": 3.2255091696617817,
+      "corner_per_100km": 11.519675605934937,
+      "swerve_per_100km": 8.294166436273153,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 25.273333333333333,
+      "max_speed": 54.4,
+      "harsh_brake": 6,
+      "harsh_accel": 7,
+      "harsh_corner": 25,
+      "swerve": 18,
+      "speeding_min": 0,
+      "n_brake": 47.10740945534974,
+      "n_accel": 34.36210434789176,
+      "n_corner": 23.917180019306084,
+      "n_swerve": 49.80325634387199,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D13",
+      "Driver_Name": "Meena Kannan",
+      "Age": 39,
+      "Gender": "Female",
+      "License_Experience_Years": 14,
+      "Home_Hub": "Electronic City",
+      "rank": 16,
+      "risk_score": 30.8,
+      "risk_tier": "Moderate",
+      "n_trips": 15,
+      "total_km": 201.62,
+      "brake_per_100km": 2.4799127070727107,
+      "accel_per_100km": 1.983930165658169,
+      "corner_per_100km": 12.895546076778096,
+      "swerve_per_100km": 7.935720662632676,
+      "speeding_pct_time": 0.23201856148491878,
+      "avg_speed": 24.293333333333333,
+      "max_speed": 61.8,
+      "harsh_brake": 5,
+      "harsh_accel": 4,
+      "harsh_corner": 26,
+      "swerve": 16,
+      "speeding_min": 1,
+      "n_brake": 42.25461263763515,
+      "n_accel": 18.866525321352235,
+      "n_corner": 27.349925457806375,
+      "n_swerve": 47.109270972035475,
+      "n_speed": 6.589327146171693
+    },
+    {
+      "Driver_ID": "D27",
+      "Driver_Name": "Arun Chandran",
+      "Age": 34,
+      "Gender": "Male",
+      "License_Experience_Years": 2,
+      "Home_Hub": "Rajajinagar",
+      "rank": 17,
+      "risk_score": 30.3,
+      "risk_tier": "Moderate",
+      "n_trips": 15,
+      "total_km": 169.88,
+      "brake_per_100km": 2.354603249352484,
+      "accel_per_100km": 2.354603249352484,
+      "corner_per_100km": 12.361667059100542,
+      "swerve_per_100km": 8.241111372733695,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 22.959999999999997,
+      "max_speed": 51.3,
+      "harsh_brake": 4,
+      "harsh_accel": 4,
+      "harsh_corner": 21,
+      "swerve": 14,
+      "speeding_min": 0,
+      "n_brake": 40.119496114904635,
+      "n_accel": 23.492726346719806,
+      "n_corner": 26.017917248108734,
+      "n_swerve": 49.40450826093179,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D08",
+      "Driver_Name": "Arun Raj",
+      "Age": 23,
+      "Gender": "Male",
+      "License_Experience_Years": 10,
+      "Home_Hub": "Bellandur",
+      "rank": 18,
+      "risk_score": 30.3,
+      "risk_tier": "Moderate",
+      "n_trips": 15,
+      "total_km": 214.18,
+      "brake_per_100km": 2.334485012606219,
+      "accel_per_100km": 2.334485012606219,
+      "corner_per_100km": 14.006910075637313,
+      "swerve_per_100km": 7.4703520403399,
+      "speeding_pct_time": 0.2145922746781116,
+      "avg_speed": 24.6,
+      "max_speed": 56.3,
+      "harsh_brake": 5,
+      "harsh_accel": 5,
+      "harsh_corner": 30,
+      "swerve": 16,
+      "speeding_min": 1,
+      "n_brake": 39.776706508544216,
+      "n_accel": 23.24163984608543,
+      "n_corner": 30.122737127541164,
+      "n_swerve": 43.611681229978956,
+      "n_speed": 6.094420600858369
+    },
+    {
+      "Driver_ID": "D10",
+      "Driver_Name": "Mohan Pillai",
+      "Age": 31,
+      "Gender": "Male",
+      "License_Experience_Years": 4,
+      "Home_Hub": "Yeshwanthpur",
+      "rank": 19,
+      "risk_score": 22.3,
+      "risk_tier": "Moderate",
+      "n_trips": 15,
+      "total_km": 203.26,
+      "brake_per_100km": 1.475942143067992,
+      "accel_per_100km": 1.475942143067992,
+      "corner_per_100km": 11.315556430187938,
+      "swerve_per_100km": 6.395749286627965,
+      "speeding_pct_time": 0.2127659574468085,
+      "avg_speed": 21.466666666666665,
+      "max_speed": 56.7,
+      "harsh_brake": 3,
+      "harsh_accel": 3,
+      "harsh_corner": 23,
+      "swerve": 13,
+      "speeding_min": 1,
+      "n_brake": 25.14820919019975,
+      "n_accel": 12.526559420512365,
+      "n_corner": 23.407910299296354,
+      "n_swerve": 35.53524593090119,
+      "n_speed": 6.042553191489362
+    },
+    {
+      "Driver_ID": "D02",
+      "Driver_Name": "Senthil Nair",
+      "Age": 36,
+      "Gender": "Male",
+      "License_Experience_Years": 2,
+      "Home_Hub": "HSR Layout",
+      "rank": 20,
+      "risk_score": 20.0,
+      "risk_tier": "Moderate",
+      "n_trips": 15,
+      "total_km": 182.3,
+      "brake_per_100km": 1.0970927043335161,
+      "accel_per_100km": 0.5485463521667581,
+      "corner_per_100km": 12.068019747668677,
+      "swerve_per_100km": 7.131102578167854,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 22.68,
+      "max_speed": 50.9,
+      "harsh_brake": 2,
+      "harsh_accel": 1,
+      "harsh_corner": 22,
+      "swerve": 13,
+      "speeding_min": 0,
+      "n_brake": 18.693088315962697,
+      "n_accel": 0.952157211349059,
+      "n_corner": 25.28527817327789,
+      "n_swerve": 41.061970351223906,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D16",
+      "Driver_Name": "Sathish Chandran",
+      "Age": 34,
+      "Gender": "Male",
+      "License_Experience_Years": 7,
+      "Home_Hub": "Bommanahalli",
+      "rank": 21,
+      "risk_score": 17.9,
+      "risk_tier": "Safe",
+      "n_trips": 15,
+      "total_km": 231.92,
+      "brake_per_100km": 2.5870989996550535,
+      "accel_per_100km": 0.8623663332183512,
+      "corner_per_100km": 5.605381165919283,
+      "swerve_per_100km": 4.743014832700931,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 25.166666666666668,
+      "max_speed": 39.9,
+      "harsh_brake": 6,
+      "harsh_accel": 2,
+      "harsh_corner": 13,
+      "swerve": 11,
+      "speeding_min": 0,
+      "n_brake": 44.08093308037254,
+      "n_accel": 4.868800695824372,
+      "n_corner": 9.161236279580534,
+      "n_swerve": 23.11372287264509,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D30",
+      "Driver_Name": "Gokul Velu",
+      "Age": 26,
+      "Gender": "Male",
+      "License_Experience_Years": 2,
+      "Home_Hub": "Bellandur",
+      "rank": 22,
+      "risk_score": 17.6,
+      "risk_tier": "Safe",
+      "n_trips": 15,
+      "total_km": 239.92,
+      "brake_per_100km": 0.8336112037345782,
+      "accel_per_100km": 1.6672224074691564,
+      "corner_per_100km": 9.58652884294765,
+      "swerve_per_100km": 5.418472824274759,
+      "speeding_pct_time": 0.21097046413502107,
+      "avg_speed": 22.366666666666667,
+      "max_speed": 58.0,
+      "harsh_brake": 2,
+      "harsh_accel": 4,
+      "harsh_corner": 23,
+      "swerve": 13,
+      "speeding_min": 1,
+      "n_brake": 14.203692897632545,
+      "n_accel": 14.91384081274586,
+      "n_corner": 19.0940510451596,
+      "n_swerve": 28.190289768967613,
+      "n_speed": 5.991561181434598
+    },
+    {
+      "Driver_ID": "D26",
+      "Driver_Name": "Anitha Chandran",
+      "Age": 31,
+      "Gender": "Male",
+      "License_Experience_Years": 6,
+      "Home_Hub": "Attibele",
+      "rank": 23,
+      "risk_score": 14.0,
+      "risk_tier": "Safe",
+      "n_trips": 15,
+      "total_km": 209.68,
+      "brake_per_100km": 1.907668828691339,
+      "accel_per_100km": 0.9538344143456695,
+      "corner_per_100km": 3.815337657382678,
+      "swerve_per_100km": 4.292254864555513,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 24.833333333333332,
+      "max_speed": 43.3,
+      "harsh_brake": 4,
+      "harsh_accel": 2,
+      "harsh_corner": 8,
+      "swerve": 9,
+      "speeding_min": 0,
+      "n_brake": 32.50429225486455,
+      "n_accel": 6.010371932889335,
+      "n_corner": 4.695144580642874,
+      "n_swerve": 19.72592798233279,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D18",
+      "Driver_Name": "Revathi Raj",
+      "Age": 35,
+      "Gender": "Male",
+      "License_Experience_Years": 9,
+      "Home_Hub": "Yeshwanthpur",
+      "rank": 24,
+      "risk_score": 10.7,
+      "risk_tier": "Safe",
+      "n_trips": 15,
+      "total_km": 193.75,
+      "brake_per_100km": 0.0,
+      "accel_per_100km": 2.5806451612903225,
+      "corner_per_100km": 5.161290322580645,
+      "swerve_per_100km": 4.129032258064516,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 25.259999999999998,
+      "max_speed": 40.1,
+      "harsh_brake": 0,
+      "harsh_accel": 5,
+      "harsh_corner": 10,
+      "swerve": 8,
+      "speeding_min": 0,
+      "n_brake": 0.0,
+      "n_accel": 26.313851944404824,
+      "n_corner": 8.053246211433898,
+      "n_swerve": 18.499189249235563,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D28",
+      "Driver_Name": "Praveen Iyer",
+      "Age": 37,
+      "Gender": "Male",
+      "License_Experience_Years": 4,
+      "Home_Hub": "MG Road",
+      "rank": 25,
+      "risk_score": 9.9,
+      "risk_tier": "Safe",
+      "n_trips": 15,
+      "total_km": 211.75,
+      "brake_per_100km": 1.4167650531286895,
+      "accel_per_100km": 0.47225501770956313,
+      "corner_per_100km": 2.833530106257379,
+      "swerve_per_100km": 3.778040141676505,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 21.953333333333333,
+      "max_speed": 42.1,
+      "harsh_brake": 3,
+      "harsh_accel": 1,
+      "harsh_corner": 6,
+      "swerve": 8,
+      "speeding_min": 0,
+      "n_brake": 24.139905548996456,
+      "n_accel": 0.0,
+      "n_corner": 2.2455714093071095,
+      "n_swerve": 15.861223630124519,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D05",
+      "Driver_Name": "Manoj Kumar",
+      "Age": 41,
+      "Gender": "Male",
+      "License_Experience_Years": 4,
+      "Home_Hub": "Rajajinagar",
+      "rank": 26,
+      "risk_score": 9.7,
+      "risk_tier": "Safe",
+      "n_trips": 15,
+      "total_km": 258.6,
+      "brake_per_100km": 0.3866976024748646,
+      "accel_per_100km": 2.320185614849188,
+      "corner_per_100km": 1.933488012374323,
+      "swerve_per_100km": 3.866976024748646,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 23.02,
+      "max_speed": 47.8,
+      "harsh_brake": 1,
+      "harsh_accel": 6,
+      "harsh_corner": 5,
+      "swerve": 10,
+      "speeding_min": 0,
+      "n_brake": 6.588843774168598,
+      "n_accel": 23.06317561041336,
+      "n_corner": 0.0,
+      "n_swerve": 16.52964263697832,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D22",
+      "Driver_Name": "Priya Iyer",
+      "Age": 35,
+      "Gender": "Male",
+      "License_Experience_Years": 3,
+      "Home_Hub": "MG Road",
+      "rank": 27,
+      "risk_score": 9.5,
+      "risk_tier": "Safe",
+      "n_trips": 15,
+      "total_km": 204.19,
+      "brake_per_100km": 0.9794798961751311,
+      "accel_per_100km": 0.9794798961751311,
+      "corner_per_100km": 5.38713942896322,
+      "swerve_per_100km": 3.428179636612959,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 22.793333333333333,
+      "max_speed": 42.8,
+      "harsh_brake": 2,
+      "harsh_accel": 2,
+      "harsh_corner": 11,
+      "swerve": 7,
+      "speeding_min": 0,
+      "n_brake": 16.689113080954012,
+      "n_accel": 6.330441448466412,
+      "n_corner": 8.616731296806101,
+      "n_swerve": 13.231762907929259,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D29",
+      "Driver_Name": "Rajesh Subramaniam",
+      "Age": 43,
+      "Gender": "Male",
+      "License_Experience_Years": 11,
+      "Home_Hub": "Attibele",
+      "rank": 28,
+      "risk_score": 4.6,
+      "risk_tier": "Safe",
+      "n_trips": 15,
+      "total_km": 233.92000000000002,
+      "brake_per_100km": 0.0,
+      "accel_per_100km": 1.2824897400820794,
+      "corner_per_100km": 4.702462380300957,
+      "swerve_per_100km": 2.5649794801641588,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 26.4,
+      "max_speed": 47.0,
+      "harsh_brake": 0,
+      "harsh_accel": 3,
+      "harsh_corner": 11,
+      "swerve": 6,
+      "speeding_min": 0,
+      "n_brake": 0.0,
+      "n_accel": 10.112168561230844,
+      "n_corner": 6.908487631833117,
+      "n_swerve": 6.744174643679026,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D11",
+      "Driver_Name": "Mohan Iyer",
+      "Age": 35,
+      "Gender": "Male",
+      "License_Experience_Years": 6,
+      "Home_Hub": "Yeshwanthpur",
+      "rank": 29,
+      "risk_score": 2.2,
+      "risk_tier": "Safe",
+      "n_trips": 15,
+      "total_km": 197.43,
+      "brake_per_100km": 0.0,
+      "accel_per_100km": 1.0130172719444865,
+      "corner_per_100km": 3.0390518158334596,
+      "swerve_per_100km": 2.026034543888973,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 25.273333333333333,
+      "max_speed": 41.6,
+      "harsh_brake": 0,
+      "harsh_accel": 2,
+      "harsh_corner": 6,
+      "swerve": 4,
+      "speeding_min": 0,
+      "n_brake": 0.0,
+      "n_accel": 6.749006078587433,
+      "n_corner": 2.7583403988383157,
+      "n_swerve": 2.6936044282606573,
+      "n_speed": 0.0
+    },
+    {
+      "Driver_ID": "D09",
+      "Driver_Name": "Rajesh Raj",
+      "Age": 42,
+      "Gender": "Male",
+      "License_Experience_Years": 8,
+      "Home_Hub": "Bellandur",
+      "rank": 30,
+      "risk_score": 2.0,
+      "risk_tier": "Safe",
+      "n_trips": 15,
+      "total_km": 239.86,
+      "brake_per_100km": 0.0,
+      "accel_per_100km": 0.8338197281747686,
+      "corner_per_100km": 5.419828233135996,
+      "swerve_per_100km": 1.6676394563495371,
+      "speeding_pct_time": 0.0,
+      "avg_speed": 25.706666666666667,
+      "max_speed": 40.7,
+      "harsh_brake": 0,
+      "harsh_accel": 2,
+      "harsh_corner": 13,
+      "swerve": 4,
+      "speeding_min": 0,
+      "n_brake": 0.0,
+      "n_accel": 4.512523589844123,
+      "n_corner": 8.698288642349944,
+      "n_swerve": 0.0,
+      "n_speed": 0.0
+    }
+  ],
+  "vehicles": [
+    {
+      "Vehicle_ID": "V02",
+      "Make": "TVS",
+      "Model": "Raider",
+      "Manufacture_Year": 2021,
+      "Odometer_KM_Start_of_Week": 46601,
+      "days_since_service": 92,
+      "rank": 1,
+      "health_risk_score": 94.4,
+      "health_tier": "Service Now",
+      "accelz_std": 0.1617404391413501,
+      "vibration_residual": 0.02849297096266168,
+      "steer_vibration": 3.0964204152031867,
+      "gyrox_std": 2.928842644001684,
+      "gyroy_std": 3.263998186404689,
+      "week_km": 199.22,
+      "n_trips": 16,
+      "est_km_since_service": 2618.32,
+      "vehicle_age_years": 5.363449691991787,
+      "n_vib_residual": 84.06271216952659,
+      "n_accelz_std": 100.0,
+      "n_steer_vib": 100.0,
+      "n_km_since_service": 100.0,
+      "n_days_since_service": 100.0
+    },
+    {
+      "Vehicle_ID": "V19",
+      "Make": "TVS",
+      "Model": "Ntorq",
+      "Manufacture_Year": 2021,
+      "Odometer_KM_Start_of_Week": 17247,
+      "days_since_service": 48,
+      "rank": 2,
+      "health_risk_score": 64.4,
+      "health_tier": "Service Now",
+      "accelz_std": 0.11546179203712412,
+      "vibration_residual": 0.04072824468330377,
+      "steer_vibration": 2.43197227608781,
+      "gyrox_std": 2.18127986046064,
+      "gyroy_std": 2.68266469171498,
+      "week_km": 154.88,
+      "n_trips": 16,
+      "est_km_since_service": 1062.0342857142857,
+      "vehicle_age_years": 4.657084188911704,
+      "n_vib_residual": 100.0,
+      "n_accelz_std": 63.50719806908734,
+      "n_steer_vib": 42.611957766945714,
+      "n_km_since_service": 33.68057584789511,
+      "n_days_since_service": 45.67901234567901
+    },
+    {
+      "Vehicle_ID": "V23",
+      "Make": "Suzuki",
+      "Model": "Access",
+      "Manufacture_Year": 2021,
+      "Odometer_KM_Start_of_Week": 17821,
+      "days_since_service": 51,
+      "rank": 3,
+      "health_risk_score": 55.3,
+      "health_tier": "Service Now",
+      "accelz_std": 0.09263002954179832,
+      "vibration_residual": 0.016752277290741677,
+      "steer_vibration": 2.318827643017576,
+      "gyrox_std": 2.3935883329198777,
+      "gyroy_std": 2.2440669531152735,
+      "week_km": 244.54,
+      "n_trips": 18,
+      "est_km_since_service": 1781.6485714285714,
+      "vehicle_age_years": 5.522245037645448,
+      "n_vib_residual": 68.76964896137572,
+      "n_accelz_std": 45.503322878027994,
+      "n_steer_vib": 32.8397143083023,
+      "n_km_since_service": 64.34615646854849,
+      "n_days_since_service": 49.382716049382715
+    },
+    {
+      "Vehicle_ID": "V15",
+      "Make": "TVS",
+      "Model": "Ntorq",
+      "Manufacture_Year": 2023,
+      "Odometer_KM_Start_of_Week": 20041,
+      "days_since_service": 48,
+      "rank": 4,
+      "health_risk_score": 49.9,
+      "health_tier": "Service Now",
+      "accelz_std": 0.08899717798656838,
+      "vibration_residual": 0.008694103659092609,
+      "steer_vibration": 2.35020152937196,
+      "gyrox_std": 2.3373858607083005,
+      "gyroy_std": 2.3630171980356196,
+      "week_km": 235.78,
+      "n_trips": 15,
+      "est_km_since_service": 1616.777142857143,
+      "vehicle_age_years": 2.6721423682409307,
+      "n_vib_residual": 58.273322071781394,
+      "n_accelz_std": 42.63865546562845,
+      "n_steer_vib": 35.54946065136158,
+      "n_km_since_service": 57.320339742465855,
+      "n_days_since_service": 45.67901234567901
+    },
+    {
+      "Vehicle_ID": "V13",
+      "Make": "Bajaj",
+      "Model": "Pulsar",
+      "Manufacture_Year": 2025,
+      "Odometer_KM_Start_of_Week": 22372,
+      "days_since_service": 36,
+      "rank": 5,
+      "health_risk_score": 49.0,
+      "health_tier": "Service Now",
+      "accelz_std": 0.10219920010144852,
+      "vibration_residual": 0.017249537593732656,
+      "steer_vibration": 2.3540696304356077,
+      "gyrox_std": 2.523328380234816,
+      "gyroy_std": 2.184810880636399,
+      "week_km": 201.62,
+      "n_trips": 15,
+      "est_km_since_service": 1036.902857142857,
+      "vehicle_age_years": 1.1444216290212184,
+      "n_vib_residual": 69.41736479972803,
+      "n_accelz_std": 53.04904574866367,
+      "n_steer_vib": 35.88354654028872,
+      "n_km_since_service": 32.60962733524243,
+      "n_days_since_service": 30.864197530864196
+    },
+    {
+      "Vehicle_ID": "V05",
+      "Make": "TVS",
+      "Model": "Raider",
+      "Manufacture_Year": 2025,
+      "Odometer_KM_Start_of_Week": 2727,
+      "days_since_service": 25,
+      "rank": 6,
+      "health_risk_score": 44.3,
+      "health_tier": "Service Now",
+      "accelz_std": 0.07031815167348487,
+      "vibration_residual": 0.02452860276543288,
+      "steer_vibration": 2.24046392328652,
+      "gyrox_std": 2.425500619597013,
+      "gyroy_std": 2.055427226976028,
+      "week_km": 258.6,
+      "n_trips": 15,
+      "est_km_since_service": 923.5714285714286,
+      "vehicle_age_years": 1.4428473648186173,
+      "n_vib_residual": 78.8988491887894,
+      "n_accelz_std": 27.90940017926516,
+      "n_steer_vib": 26.071480351845764,
+      "n_km_since_service": 27.780131689166808,
+      "n_days_since_service": 17.28395061728395
+    },
+    {
+      "Vehicle_ID": "V25",
+      "Make": "Suzuki",
+      "Model": "Access",
+      "Manufacture_Year": 2024,
+      "Odometer_KM_Start_of_Week": 26280,
+      "days_since_service": 34,
+      "rank": 7,
+      "health_risk_score": 40.7,
+      "health_tier": "Service Now",
+      "accelz_std": 0.0951589652326544,
+      "vibration_residual": 0.0024191411597826867,
+      "steer_vibration": 2.343905576698769,
+      "gyrox_std": 2.2436224590372356,
+      "gyroy_std": 2.444188694360302,
+      "week_km": 206.6,
+      "n_trips": 15,
+      "est_km_since_service": 1003.4857142857143,
+      "vehicle_age_years": 1.7604380561259412,
+      "n_vib_residual": 50.09975066175161,
+      "n_accelz_std": 47.49750280845208,
+      "n_steer_vib": 35.00568247420027,
+      "n_km_since_service": 31.1855921142345,
+      "n_days_since_service": 28.39506172839506
+    },
+    {
+      "Vehicle_ID": "V01",
+      "Make": "Yamaha",
+      "Model": "Ray ZR",
+      "Manufacture_Year": 2021,
+      "Odometer_KM_Start_of_Week": 22820,
+      "days_since_service": 59,
+      "rank": 8,
+      "health_risk_score": 38.7,
+      "health_tier": "Service Now",
+      "accelz_std": 0.07702560379498473,
+      "vibration_residual": -0.0088170966813058,
+      "steer_vibration": 2.1947143360020744,
+      "gyrox_std": 2.306438114415047,
+      "gyroy_std": 2.0829905575891012,
+      "week_km": 185.37,
+      "n_trips": 15,
+      "est_km_since_service": 1562.4042857142858,
+      "vehicle_age_years": 5.286789869952088,
+      "n_vib_residual": 35.463775963207084,
+      "n_accelz_std": 33.198528903787064,
+      "n_steer_vib": 22.120112152184536,
+      "n_km_since_service": 55.00329953441256,
+      "n_days_since_service": 59.25925925925925
+    },
+    {
+      "Vehicle_ID": "V26",
+      "Make": "Bajaj",
+      "Model": "Pulsar",
+      "Manufacture_Year": 2024,
+      "Odometer_KM_Start_of_Week": 22871,
+      "days_since_service": 39,
+      "rank": 9,
+      "health_risk_score": 38.2,
+      "health_tier": "Service Now",
+      "accelz_std": 0.09022928777618208,
+      "vibration_residual": 0.004284924495433273,
+      "steer_vibration": 2.1593932375358893,
+      "gyrox_std": 2.097476612405412,
+      "gyroy_std": 2.221309862666367,
+      "week_km": 176.20999999999998,
+      "n_trips": 13,
+      "est_km_since_service": 981.7414285714285,
+      "vehicle_age_years": 2.2888432580424367,
+      "n_vib_residual": 52.53006213074616,
+      "n_accelz_std": 43.61022964341823,
+      "n_steer_vib": 19.069447139872228,
+      "n_km_since_service": 30.2589830128767,
+      "n_days_since_service": 34.5679012345679
+    },
+    {
+      "Vehicle_ID": "V28",
+      "Make": "Ola",
+      "Model": "S1",
+      "Manufacture_Year": 2023,
+      "Odometer_KM_Start_of_Week": 17021,
+      "days_since_service": 44,
+      "rank": 10,
+      "health_risk_score": 37.8,
+      "health_tier": "Service Now",
+      "accelz_std": 0.07120366071036759,
+      "vibration_residual": -0.003079380882520008,
+      "steer_vibration": 2.218842721975155,
+      "gyrox_std": 2.2142499733557877,
+      "gyroy_std": 2.2234354705945227,
+      "week_km": 221.82,
+      "n_trips": 16,
+      "est_km_since_service": 1394.297142857143,
+      "vehicle_age_years": 3.3182751540041067,
+      "n_vib_residual": 42.93754649442369,
+      "n_accelz_std": 28.607664020431837,
+      "n_steer_vib": 24.204068373481373,
+      "n_km_since_service": 47.839596361015325,
+      "n_days_since_service": 40.74074074074074
+    },
+    {
+      "Vehicle_ID": "V24",
+      "Make": "Honda",
+      "Model": "Activa",
+      "Manufacture_Year": 2025,
+      "Odometer_KM_Start_of_Week": 22345,
+      "days_since_service": 47,
+      "rank": 11,
+      "health_risk_score": 36.0,
+      "health_tier": "Watch",
+      "accelz_std": 0.07992485142669484,
+      "vibration_residual": -0.004970989596307818,
+      "steer_vibration": 2.10595195137185,
+      "gyrox_std": 2.1920306834407004,
+      "gyroy_std": 2.019873219302999,
+      "week_km": 200.39999999999998,
+      "n_trips": 14,
+      "est_km_since_service": 1345.542857142857,
+      "vehicle_age_years": 0.8706365503080082,
+      "n_vib_residual": 40.47359568935042,
+      "n_accelz_std": 35.48471651282378,
+      "n_steer_vib": 14.453750884851049,
+      "n_km_since_service": 45.761985467438095,
+      "n_days_since_service": 44.44444444444444
+    },
+    {
+      "Vehicle_ID": "V17",
+      "Make": "Ola",
+      "Model": "S1",
+      "Manufacture_Year": 2024,
+      "Odometer_KM_Start_of_Week": 2639,
+      "days_since_service": 24,
+      "rank": 12,
+      "health_risk_score": 34.7,
+      "health_tier": "Watch",
+      "accelz_std": 0.061750846537152224,
+      "vibration_residual": 0.01613671580149883,
+      "steer_vibration": 2.048096772538897,
+      "gyrox_std": 1.9800658583022204,
+      "gyroy_std": 2.116127686775574,
+      "week_km": 225.58,
+      "n_trips": 15,
+      "est_km_since_service": 773.417142857143,
+      "vehicle_age_years": 2.543463381245722,
+      "n_vib_residual": 67.96783766925341,
+      "n_accelz_std": 21.153693412000376,
+      "n_steer_vib": 9.45682900214881,
+      "n_km_since_service": 21.381470009545517,
+      "n_days_since_service": 16.049382716049383
+    },
+    {
+      "Vehicle_ID": "V10",
+      "Make": "TVS",
+      "Model": "Ntorq",
+      "Manufacture_Year": 2019,
+      "Odometer_KM_Start_of_Week": 30162,
+      "days_since_service": 36,
+      "rank": 13,
+      "health_risk_score": 34.1,
+      "health_tier": "Watch",
+      "accelz_std": 0.08973512857900366,
+      "vibration_residual": -0.010743028962633391,
+      "steer_vibration": 2.278620862409534,
+      "gyrox_std": 2.2599375582461403,
+      "gyroy_std": 2.2973041665729284,
+      "week_km": 215.13,
+      "n_trips": 16,
+      "est_km_since_service": 1106.3828571428571,
+      "vehicle_age_years": 7.534565366187543,
+      "n_vib_residual": 32.955116344278075,
+      "n_accelz_std": 43.220562813608844,
+      "n_steer_vib": 29.36707545546207,
+      "n_km_since_service": 35.57044201585724,
+      "n_days_since_service": 30.864197530864196
+    },
+    {
+      "Vehicle_ID": "V08",
+      "Make": "Hero",
+      "Model": "Splendor",
+      "Manufacture_Year": 2021,
+      "Odometer_KM_Start_of_Week": 11444,
+      "days_since_service": 25,
+      "rank": 14,
+      "health_risk_score": 32.0,
+      "health_tier": "Watch",
+      "accelz_std": 0.06793169426760713,
+      "vibration_residual": 0.004765779350480573,
+      "steer_vibration": 2.144016342383615,
+      "gyrox_std": 2.204798169745022,
+      "gyroy_std": 2.083234515022208,
+      "week_km": 214.18,
+      "n_trips": 15,
+      "est_km_since_service": 764.9285714285714,
+      "vehicle_age_years": 4.75564681724846,
+      "n_vib_residual": 53.15640874174517,
+      "n_accelz_std": 26.02757080700368,
+      "n_steer_vib": 17.741352655949324,
+      "n_km_since_service": 21.01973876453743,
+      "n_days_since_service": 17.28395061728395
+    },
+    {
+      "Vehicle_ID": "V16",
+      "Make": "TVS",
+      "Model": "Raider",
+      "Manufacture_Year": 2023,
+      "Odometer_KM_Start_of_Week": 22089,
+      "days_since_service": 37,
+      "rank": 15,
+      "health_risk_score": 31.1,
+      "health_tier": "Watch",
+      "accelz_std": 0.07239465348387669,
+      "vibration_residual": -0.011990880128511877,
+      "steer_vibration": 2.193453475607564,
+      "gyrox_std": 2.20166813224133,
+      "gyroy_std": 2.1852388189737977,
+      "week_km": 231.92,
+      "n_trips": 15,
+      "est_km_since_service": 1225.8628571428571,
+      "vehicle_age_years": 2.8062970568104038,
+      "n_vib_residual": 31.32970414228987,
+      "n_accelz_std": 29.546815575293245,
+      "n_steer_vib": 22.01121229181847,
+      "n_km_since_service": 40.66195235033993,
+      "n_days_since_service": 32.098765432098766
+    },
+    {
+      "Vehicle_ID": "V27",
+      "Make": "Bajaj",
+      "Model": "Pulsar",
+      "Manufacture_Year": 2022,
+      "Odometer_KM_Start_of_Week": 14098,
+      "days_since_service": 27,
+      "rank": 16,
+      "health_risk_score": 31.1,
+      "health_tier": "Watch",
+      "accelz_std": 0.06840208376397051,
+      "vibration_residual": -5.428376163189863e-05,
+      "steer_vibration": 2.2535515582137045,
+      "gyrox_std": 2.4398829668926023,
+      "gyroy_std": 2.067220149534807,
+      "week_km": 169.88,
+      "n_trips": 15,
+      "est_km_since_service": 655.2514285714285,
+      "vehicle_age_years": 3.802874743326489,
+      "n_vib_residual": 46.877944121114474,
+      "n_accelz_std": 26.39849415492504,
+      "n_steer_vib": 27.201852613753214,
+      "n_km_since_service": 16.345966532250202,
+      "n_days_since_service": 19.753086419753085
+    },
+    {
+      "Vehicle_ID": "V14",
+      "Make": "TVS",
+      "Model": "Raider",
+      "Manufacture_Year": 2019,
+      "Odometer_KM_Start_of_Week": 5270,
+      "days_since_service": 11,
+      "rank": 17,
+      "health_risk_score": 29.5,
+      "health_tier": "Watch",
+      "accelz_std": 0.0687084690262185,
+      "vibration_residual": 0.017849733613511616,
+      "steer_vibration": 1.9921554518817741,
+      "gyrox_std": 1.9819940287560631,
+      "gyroy_std": 2.002316875007485,
+      "week_km": 172.88,
+      "n_trips": 16,
+      "est_km_since_service": 271.66857142857145,
+      "vehicle_age_years": 7.416837782340862,
+      "n_vib_residual": 70.19916150818939,
+      "n_accelz_std": 26.64009276226085,
+      "n_steer_vib": 4.625206060563081,
+      "n_km_since_service": 0.0,
+      "n_days_since_service": 0.0
+    },
+    {
+      "Vehicle_ID": "V18",
+      "Make": "Ola",
+      "Model": "S1",
+      "Manufacture_Year": 2019,
+      "Odometer_KM_Start_of_Week": 9158,
+      "days_since_service": 29,
+      "rank": 18,
+      "health_risk_score": 28.0,
+      "health_tier": "Watch",
+      "accelz_std": 0.05436618018234358,
+      "vibration_residual": -0.00424284902906491,
+      "steer_vibration": 2.198883730456768,
+      "gyrox_std": 2.221795624910668,
+      "gyroy_std": 2.175971836002868,
+      "week_km": 193.75,
+      "n_trips": 15,
+      "est_km_since_service": 802.6785714285713,
+      "vehicle_age_years": 7.173169062286106,
+      "n_vib_residual": 41.422048994617825,
+      "n_accelz_std": 15.330550699876925,
+      "n_steer_vib": 22.48022059551733,
+      "n_km_since_service": 22.628413983207675,
+      "n_days_since_service": 22.22222222222222
+    },
+    {
+      "Vehicle_ID": "V30",
+      "Make": "Bajaj",
+      "Model": "Pulsar",
+      "Manufacture_Year": 2022,
+      "Odometer_KM_Start_of_Week": 5127,
+      "days_since_service": 13,
+      "rank": 19,
+      "health_risk_score": 27.5,
+      "health_tier": "Watch",
+      "accelz_std": 0.059631750904867775,
+      "vibration_residual": 0.009058070022308615,
+      "steer_vibration": 2.101100998131331,
+      "gyrox_std": 2.1722550101113582,
+      "gyroy_std": 2.0299469861513044,
+      "week_km": 205.22,
+      "n_trips": 13,
+      "est_km_since_service": 381.1228571428572,
+      "vehicle_age_years": 4.082135523613963,
+      "n_vib_residual": 58.7474133609201,
+      "n_accelz_std": 19.482690865027543,
+      "n_steer_vib": 14.034776561575654,
+      "n_km_since_service": 4.66427541737284,
+      "n_days_since_service": 2.4691358024691357
+    },
+    {
+      "Vehicle_ID": "V29",
+      "Make": "TVS",
+      "Model": "Raider",
+      "Manufacture_Year": 2021,
+      "Odometer_KM_Start_of_Week": 14495,
+      "days_since_service": 27,
+      "rank": 20,
+      "health_risk_score": 25.2,
+      "health_tier": "Watch",
+      "accelz_std": 0.06486995788332807,
+      "vibration_residual": -0.004377784806390728,
+      "steer_vibration": 2.106146306153504,
+      "gyrox_std": 2.2401552620755307,
+      "gyroy_std": 1.972137350231478,
+      "week_km": 143.29,
+      "n_trips": 9,
+      "est_km_since_service": 552.6899999999999,
+      "vehicle_age_years": 5.462012320328542,
+      "n_vib_residual": 41.24628583876442,
+      "n_accelz_std": 23.613253482978845,
+      "n_steer_vib": 14.470537206854484,
+      "n_km_since_service": 11.975422730017723,
+      "n_days_since_service": 19.753086419753085
+    },
+    {
+      "Vehicle_ID": "V22",
+      "Make": "Honda",
+      "Model": "Activa",
+      "Manufacture_Year": 2023,
+      "Odometer_KM_Start_of_Week": 11264,
+      "days_since_service": 11,
+      "rank": 21,
+      "health_risk_score": 24.3,
+      "health_tier": "Good",
+      "accelz_std": 0.06221644488219232,
+      "vibration_residual": -0.0005906601368462008,
+      "steer_vibration": 2.1994695070853556,
+      "gyrox_std": 2.1632264323798465,
+      "gyroy_std": 2.2357125817908643,
+      "week_km": 204.19,
+      "n_trips": 15,
+      "est_km_since_service": 320.87,
+      "vehicle_age_years": 2.757015742642026,
+      "n_vib_residual": 46.179276901039586,
+      "n_accelz_std": 21.520838720864806,
+      "n_steer_vib": 22.530813820061965,
+      "n_km_since_service": 2.096665400424677,
+      "n_days_since_service": 0.0
+    },
+    {
+      "Vehicle_ID": "V11",
+      "Make": "Suzuki",
+      "Model": "Access",
+      "Manufacture_Year": 2020,
+      "Odometer_KM_Start_of_Week": 11219,
+      "days_since_service": 28,
+      "rank": 22,
+      "health_risk_score": 23.4,
+      "health_tier": "Good",
+      "accelz_std": 0.05166209553133296,
+      "vibration_residual": -0.011055307013183559,
+      "steer_vibration": 2.1441449093646723,
+      "gyrox_std": 2.075567318078783,
+      "gyroy_std": 2.212722500650562,
+      "week_km": 197.43,
+      "n_trips": 15,
+      "est_km_since_service": 789.72,
+      "vehicle_age_years": 6.220396988364135,
+      "n_vib_residual": 32.54835264708667,
+      "n_accelz_std": 13.198257909391689,
+      "n_steer_vib": 17.752456919629736,
+      "n_km_since_service": 22.076198546743807,
+      "n_days_since_service": 20.98765432098765
+    },
+    {
+      "Vehicle_ID": "V07",
+      "Make": "Hero",
+      "Model": "Splendor",
+      "Manufacture_Year": 2021,
+      "Odometer_KM_Start_of_Week": 6030,
+      "days_since_service": 23,
+      "rank": 23,
+      "health_risk_score": 22.9,
+      "health_tier": "Good",
+      "accelz_std": 0.046326926397671365,
+      "vibration_residual": -0.0060467841402961145,
+      "steer_vibration": 2.0927816753544475,
+      "gyrox_std": 2.1850219111003044,
+      "gyroy_std": 2.0005414396085905,
+      "week_km": 217.02,
+      "n_trips": 15,
+      "est_km_since_service": 713.0657142857143,
+      "vehicle_age_years": 5.538672142368241,
+      "n_vib_residual": 39.07229910331093,
+      "n_accelz_std": 8.991236255881581,
+      "n_steer_vib": 13.316240954709718,
+      "n_km_since_service": 18.809659478308298,
+      "n_days_since_service": 14.814814814814813
+    },
+    {
+      "Vehicle_ID": "V04",
+      "Make": "Honda",
+      "Model": "Activa",
+      "Manufacture_Year": 2020,
+      "Odometer_KM_Start_of_Week": 5533,
+      "days_since_service": 18,
+      "rank": 24,
+      "health_risk_score": 22.5,
+      "health_tier": "Good",
+      "accelz_std": 0.04910036990362125,
+      "vibration_residual": -0.0022826266379587026,
+      "steer_vibration": 2.077126112525786,
+      "gyrox_std": 2.0672677966378163,
+      "gyroy_std": 2.086984428413755,
+      "week_km": 203.01,
+      "n_trips": 15,
+      "est_km_since_service": 522.0257142857142,
+      "vehicle_age_years": 6.094455852156058,
+      "n_vib_residual": 43.97537384636123,
+      "n_accelz_std": 11.178221633852212,
+      "n_steer_vib": 11.964078087657935,
+      "n_km_since_service": 10.668697524009891,
+      "n_days_since_service": 8.641975308641975
+    },
+    {
+      "Vehicle_ID": "V12",
+      "Make": "TVS",
+      "Model": "Ntorq",
+      "Manufacture_Year": 2020,
+      "Odometer_KM_Start_of_Week": 31966,
+      "days_since_service": 58,
+      "rank": 25,
+      "health_risk_score": 21.8,
+      "health_tier": "Good",
+      "accelz_std": 0.06803110781895275,
+      "vibration_residual": -0.03604312225685552,
+      "steer_vibration": 2.083114476489593,
+      "gyrox_std": 2.0878381303756703,
+      "gyroy_std": 2.0783908226035153,
+      "week_km": 168.85,
+      "n_trips": 15,
+      "est_km_since_service": 1399.042857142857,
+      "vehicle_age_years": 6.324435318275154,
+      "n_vib_residual": 0.0,
+      "n_accelz_std": 26.10596287906088,
+      "n_steer_vib": 12.481289987023613,
+      "n_km_since_service": 48.041829817076724,
+      "n_days_since_service": 58.0246913580247
+    },
+    {
+      "Vehicle_ID": "V09",
+      "Make": "Hero",
+      "Model": "Splendor",
+      "Manufacture_Year": 2020,
+      "Odometer_KM_Start_of_Week": 14294,
+      "days_since_service": 13,
+      "rank": 26,
+      "health_risk_score": 16.7,
+      "health_tier": "Good",
+      "accelz_std": 0.05649509669880375,
+      "vibration_residual": -0.012351974938050077,
+      "steer_vibration": 2.0046195758721086,
+      "gyrox_std": 1.9181791789314373,
+      "gyroy_std": 2.09105997281278,
+      "week_km": 267.28,
+      "n_trips": 17,
+      "est_km_since_service": 496.3771428571428,
+      "vehicle_age_years": 6.52703627652293,
+      "n_vib_residual": 30.859353249854077,
+      "n_accelz_std": 17.00929745726723,
+      "n_steer_vib": 5.70172600523123,
+      "n_km_since_service": 9.57571153059435,
+      "n_days_since_service": 2.4691358024691357
+    },
+    {
+      "Vehicle_ID": "V06",
+      "Make": "Ola",
+      "Model": "S1",
+      "Manufacture_Year": 2025,
+      "Odometer_KM_Start_of_Week": 3065,
+      "days_since_service": 19,
+      "rank": 27,
+      "health_risk_score": 15.3,
+      "health_tier": "Good",
+      "accelz_std": 0.034924616141955155,
+      "vibration_residual": -0.01153869801917326,
+      "steer_vibration": 1.9386040596337877,
+      "gyrox_std": 1.9258075635007996,
+      "gyroy_std": 1.9514005557667757,
+      "week_km": 237.18,
+      "n_trips": 16,
+      "est_km_since_service": 643.7742857142857,
+      "vehicle_age_years": 1.3661875427789185,
+      "n_vib_residual": 31.918702524578773,
+      "n_accelz_std": 0.0,
+      "n_steer_vib": 0.0,
+      "n_km_since_service": 15.856880564159507,
+      "n_days_since_service": 9.876543209876543
+    },
+    {
+      "Vehicle_ID": "V20",
+      "Make": "Yamaha",
+      "Model": "Ray ZR",
+      "Manufacture_Year": 2023,
+      "Odometer_KM_Start_of_Week": 8533,
+      "days_since_service": 14,
+      "rank": 28,
+      "health_risk_score": 14.7,
+      "health_tier": "Good",
+      "accelz_std": 0.04322846461252774,
+      "vibration_residual": -0.014134696897186175,
+      "steer_vibration": 2.080881175096198,
+      "gyrox_std": 2.0453398048668063,
+      "gyroy_std": 2.11642254532559,
+      "week_km": 189.45999999999998,
+      "n_trips": 15,
+      "est_km_since_service": 378.91999999999996,
+      "vehicle_age_years": 3.2799452429842573,
+      "n_vib_residual": 28.537234952122486,
+      "n_accelz_std": 6.547959295751447,
+      "n_steer_vib": 12.288400900369082,
+      "n_km_since_service": 4.570403054565286,
+      "n_days_since_service": 3.7037037037037033
+    },
+    {
+      "Vehicle_ID": "V21",
+      "Make": "TVS",
+      "Model": "Raider",
+      "Manufacture_Year": 2025,
+      "Odometer_KM_Start_of_Week": 9558,
+      "days_since_service": 20,
+      "rank": 29,
+      "health_risk_score": 14.2,
+      "health_tier": "Good",
+      "accelz_std": 0.042501366665746936,
+      "vibration_residual": -0.016905017874746082,
+      "steer_vibration": 1.9961556279008275,
+      "gyrox_std": 2.0346241866388426,
+      "gyroy_std": 1.9576870691628123,
+      "week_km": 196.96,
+      "n_trips": 14,
+      "est_km_since_service": 562.7428571428571,
+      "vehicle_age_years": 1.1800136892539357,
+      "n_vib_residual": 24.928700822830145,
+      "n_accelz_std": 5.974609748680912,
+      "n_steer_vib": 4.970699195101339,
+      "n_km_since_service": 12.403814310482533,
+      "n_days_since_service": 11.11111111111111
+    },
+    {
+      "Vehicle_ID": "V03",
+      "Make": "Yamaha",
+      "Model": "Ray ZR",
+      "Manufacture_Year": 2022,
+      "Odometer_KM_Start_of_Week": 14883,
+      "days_since_service": 29,
+      "rank": 30,
+      "health_risk_score": 11.0,
+      "health_tier": "Good",
+      "accelz_std": 0.038286257723611605,
+      "vibration_residual": -0.031734919635319186,
+      "steer_vibration": 2.0086347574596304,
+      "gyrox_std": 1.9502319082892643,
+      "gyroy_std": 2.0670376066299965,
+      "week_km": 213.43,
+      "n_trips": 16,
+      "est_km_since_service": 884.21,
+      "vehicle_age_years": 3.7453798767967146,
+      "n_vib_residual": 5.6117310310423845,
+      "n_accelz_std": 2.6508061077461047,
+      "n_steer_vib": 6.048515162959718,
+      "n_km_since_service": 26.10278719342333,
+      "n_days_since_service": 22.22222222222222
+    }
+  ],
+  "fleet": {
+    "n_drivers": 30,
+    "n_vehicles": 30,
+    "n_trips": 450,
+    "n_telemetry_rows": 12987,
+    "avg_risk_score": 35.0,
+    "avg_health_score": 33.6,
+    "total_km": 6151.7,
+    "thresholds": {
+      "harsh_accel_g": 0.3,
+      "harsh_corner_g": 0.3,
+      "swerve_dps": 15.0,
+      "speeding_kmph": 55.0
+    },
+    "driver_weights": {
+      "n_brake": 0.2,
+      "n_accel": 0.15,
+      "n_corner": 0.15,
+      "n_swerve": 0.3,
+      "n_speed": 0.2
+    },
+    "vehicle_weights": {
+      "n_vib_residual": 0.35,
+      "n_accelz_std": 0.15,
+      "n_steer_vib": 0.2,
+      "n_km_since_service": 0.2,
+      "n_days_since_service": 0.1
+    },
+    "regression": {
+      "intercept": 0.04035357895201822,
+      "slope": 1.9933883227113197e-06,
+      "r2": 0.5886935624984172
+    },
+    "tercile_cuts_driver": [
+      19.299999999999997,
+      42.93333333333333
+    ],
+    "tercile_cuts_vehicle": [
+      24.9,
+      36.599999999999994
+    ],
+    "corr_risk_experience": -0.05963102849033592,
+    "corr_health_year": 0.01814725167353991
+  }
+};
+// ---------- tiny SVG chart toolkit (no external deps) ----------
+const SVGNS = "http://www.w3.org/2000/svg";
+const MONO = 'ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Consolas, monospace';
+function svgEl(tag, attrs){
+  const el = document.createElementNS(SVGNS, tag);
+  for(const k in attrs) el.setAttribute(k, attrs[k]);
+  return el;
+}
+function polar(cx, cy, r, angleDeg){
+  const rad = angleDeg * Math.PI/180;
+  return { x: cx + r*Math.cos(rad), y: cy + r*Math.sin(rad) };
+}
+function valueToAngle(v, min, max){ // maps value to 180..360 (semi-circle over the top)
+  const t = Math.max(0, Math.min(1, (v-min)/(max-min)));
+  return 180 + t*180;
+}
+
+// ---- semi-circle gauge ----
+function renderGauge(container, {value, min=0, max=100, bands, size=150, label}){
+  const cx = size/2, cy = size*0.56, r = size*0.40;
+  const viewH = size*0.92;
+  const svg = svgEl('svg', {viewBox:`0 0 ${size} ${viewH}`, width:'100%', height: viewH});
+  // track
+  bands.forEach(b=>{
+    const a0 = valueToAngle(b.from, min, max), a1 = valueToAngle(b.to, min, max);
+    const p0 = polar(cx,cy,r,a0), p1 = polar(cx,cy,r,a1);
+    const large = (a1-a0) > 180 ? 1 : 0;
+    const path = svgEl('path', {
+      d:`M ${p0.x} ${p0.y} A ${r} ${r} 0 ${large} 1 ${p1.x} ${p1.y}`,
+      stroke: b.color, 'stroke-width': size*0.1, fill:'none', 'stroke-linecap':'butt', opacity:0.9
+    });
+    svg.appendChild(path);
+  });
+  // ticks
+  for(let v=min; v<=max; v+=(max-min)/10){
+    const a = valueToAngle(v,min,max);
+    const p0 = polar(cx,cy,r-size*0.125,a), p1 = polar(cx,cy,r-size*0.075,a);
+    svg.appendChild(svgEl('line',{x1:p0.x,y1:p0.y,x2:p1.x,y2:p1.y,stroke:'#4a515c','stroke-width':1.5}));
+  }
+  // needle
+  const a = valueToAngle(value,min,max);
+  const tip = polar(cx,cy,r-size*0.05,a);
+  const back = polar(cx,cy,size*0.07,a+180);
+  svg.appendChild(svgEl('line',{x1:back.x,y1:back.y,x2:tip.x,y2:tip.y,stroke:'#ECEEF1','stroke-width':3,'stroke-linecap':'round'}));
+  svg.appendChild(svgEl('circle',{cx,cy,r:size*0.05,fill:'#ECEEF1'}));
+  svg.appendChild(svgEl('circle',{cx,cy,r:size*0.02,fill:'#101215'}));
+  // value text (below the hub, safely inside viewBox)
+  const textY = cy + size*0.20;
+  const t = svgEl('text',{x:cx,y:textY,'text-anchor':'middle','font-family':MONO,'font-size':size*0.17,'font-weight':800,fill:'#ECEEF1'});
+  t.textContent = value;
+  svg.appendChild(t);
+  if(label){
+    const lt = svgEl('text',{x:cx,y:textY+size*0.11,'text-anchor':'middle','font-family':MONO,'font-size':size*0.075,fill:'#9199A3','letter-spacing':'0.06em'});
+    lt.textContent = label;
+    svg.appendChild(lt);
+  }
+  container.innerHTML='';
+  container.appendChild(svg);
+}
+
+// ---- donut (tier distribution) ----
+function renderDonut(container, segments, size=120){ // segments: [{label,value,color}]
+  const total = segments.reduce((s,x)=>s+x.value,0);
+  const cx=size/2, cy=size/2, r=size*0.36, sw=size*0.16;
+  const svg = svgEl('svg',{viewBox:`0 0 ${size} ${size}`, width:'100%', height:size});
+  let start = -90;
+  segments.forEach(seg=>{
+    const frac = seg.value/total;
+    const end = start + frac*360;
+    const p0 = polar(cx,cy,r,start), p1 = polar(cx,cy,r,end);
+    const large = (end-start) > 180 ? 1:0;
+    const path = svgEl('path',{d:`M ${p0.x} ${p0.y} A ${r} ${r} 0 ${large} 1 ${p1.x} ${p1.y}`, stroke:seg.color,'stroke-width':sw, fill:'none'});
+    svg.appendChild(path);
+    start = end;
+  });
+  const t = svgEl('text',{x:cx,y:cy+5,'text-anchor':'middle','font-family':MONO,'font-size':size*0.16,'font-weight':800,fill:'#ECEEF1'});
+  t.textContent = total;
+  svg.appendChild(t);
+  container.innerHTML='';
+  container.appendChild(svg);
+}
+
+// ---- radar / fingerprint chart ----
+function renderRadar(container, {labels, values, max=100, size=240, color='#F0A93A'}){
+  const n = labels.length;
+  const cx=size/2, cy=size/2-6, r=size*0.34;
+  const svg = svgEl('svg',{viewBox:`0 0 ${size} ${size}`, width:'100%', height:size});
+  const angleFor = i => -90 + i*(360/n);
+  // grid rings
+  [0.25,0.5,0.75,1].forEach(f=>{
+    let d='';
+    for(let i=0;i<=n;i++){
+      const p = polar(cx,cy,r*f, angleFor(i%n));
+      d += (i===0?'M':'L') + p.x + ' ' + p.y + ' ';
+    }
+    svg.appendChild(svgEl('path',{d, fill:'none', stroke:'#2A2E34','stroke-width':1}));
+  });
+  // axes + labels
+  for(let i=0;i<n;i++){
+    const p = polar(cx,cy,r,angleFor(i));
+    svg.appendChild(svgEl('line',{x1:cx,y1:cy,x2:p.x,y2:p.y,stroke:'#2A2E34','stroke-width':1}));
+    const lp = polar(cx,cy,r+22,angleFor(i));
+    const t = svgEl('text',{x:lp.x,y:lp.y, 'text-anchor':'middle','dominant-baseline':'middle','font-size':10,fill:'#9199A3','font-family':MONO});
+    t.textContent = labels[i];
+    svg.appendChild(t);
+  }
+  // data polygon
+  let d='';
+  values.forEach((v,i)=>{
+    const f = Math.max(0,Math.min(1,v/max));
+    const p = polar(cx,cy,r*f,angleFor(i));
+    d += (i===0?'M':'L') + p.x + ' ' + p.y + ' ';
+  });
+  d += 'Z';
+  svg.appendChild(svgEl('path',{d, fill:color, 'fill-opacity':0.22, stroke:color,'stroke-width':2}));
+  values.forEach((v,i)=>{
+    const f = Math.max(0,Math.min(1,v/max));
+    const p = polar(cx,cy,r*f,angleFor(i));
+    svg.appendChild(svgEl('circle',{cx:p.x,cy:p.y,r:3,fill:color}));
+  });
+  container.innerHTML='';
+  container.appendChild(svg);
+}
+
+// ---- scatter plot ----
+function renderScatter(container, {points, xLabel, yLabel, size={w:760,h:340}, tooltipEl, regression, xFmt, yFmt}){
+  const {w,h} = size;
+  const pad = {l:52, r:24, t:18, b:40};
+  const xs = points.map(p=>p.x), ys = points.map(p=>p.y);
+  const xMin = 0, xMax = Math.max(...xs)*1.08;
+  const yMin = 0, yMax = Math.max(...ys)*1.15;
+  const X = v => pad.l + (v-xMin)/(xMax-xMin) * (w-pad.l-pad.r);
+  const Y = v => h-pad.b - (v-yMin)/(yMax-yMin) * (h-pad.t-pad.b);
+  const svg = svgEl('svg',{viewBox:`0 0 ${w} ${h}`, width:'100%', height:h});
+
+  // gridlines + ticks
+  const nTicksY=5, nTicksX=6;
+  for(let i=0;i<=nTicksY;i++){
+    const v = yMin + (yMax-yMin)*i/nTicksY;
+    const y = Y(v);
+    svg.appendChild(svgEl('line',{x1:pad.l,y1:y,x2:w-pad.r,y2:y,stroke:'#22262C','stroke-width':1}));
+    const t = svgEl('text',{x:pad.l-8,y:y+3,'text-anchor':'end','font-size':9.5,fill:'#9199A3','font-family':MONO});
+    t.textContent = yFmt? yFmt(v) : Math.round(v);
+    svg.appendChild(t);
+  }
+  for(let i=0;i<=nTicksX;i++){
+    const v = xMin + (xMax-xMin)*i/nTicksX;
+    const x = X(v);
+    const t = svgEl('text',{x:x,y:h-pad.b+18,'text-anchor':'middle','font-size':9.5,fill:'#9199A3','font-family':MONO});
+    t.textContent = xFmt? xFmt(v) : Math.round(v);
+    svg.appendChild(t);
+  }
+  // axis labels
+  const xl = svgEl('text',{x:(w+pad.l-pad.r)/2,y:h-4,'text-anchor':'middle','font-size':10.5,fill:'#5E6670','font-family':MONO,'letter-spacing':'0.05em'});
+  xl.textContent = xLabel; svg.appendChild(xl);
+  const yl = svgEl('text',{x:-h/2,y:14,'text-anchor':'middle','font-size':10.5,fill:'#5E6670','font-family':MONO,'letter-spacing':'0.05em', transform:'rotate(-90)'});
+  yl.textContent = yLabel; svg.appendChild(yl);
+
+  // regression line
+  if(regression){
+    const {slope, intercept} = regression;
+    const y1 = intercept + slope*xMin, y2 = intercept + slope*xMax;
+    svg.appendChild(svgEl('line',{x1:X(xMin),y1:Y(y1),x2:X(xMax),y2:Y(y2),stroke:'#F0A93A','stroke-width':1.5,'stroke-dasharray':'5 4', opacity:0.85}));
+  }
+
+  // points
+  points.forEach(p=>{
+    const c = svgEl('circle',{cx:X(p.x), cy:Y(p.y), r:p.r||6, fill:p.color, 'fill-opacity':0.85, stroke:'#101215','stroke-width':1});
+    c.style.cursor='pointer';
+    c.addEventListener('mousemove', (e)=>{
+      if(!tooltipEl) return;
+      tooltipEl.style.opacity=1;
+      tooltipEl.innerHTML = p.tooltip;
+      const rect = container.getBoundingClientRect();
+      tooltipEl.style.left = (e.clientX-rect.left+14)+'px';
+      tooltipEl.style.top = (e.clientY-rect.top-10)+'px';
+    });
+    c.addEventListener('mouseleave', ()=>{ if(tooltipEl) tooltipEl.style.opacity=0; });
+    svg.appendChild(c);
+  });
+
+  container.innerHTML='';
+  container.appendChild(svg);
+}
+
+function fmtNum(n, d=1){ return Number(n).toFixed(d); }
+
+(function(){
+  const vehicles = DATA.vehicles.slice();
+  const fleet = DATA.fleet;
+  const tierColor = t => t==='Good' ? '#4FB37C' : (t==='Watch' ? '#E3A83B' : '#E2543D');
+  const tierClass = t => t==='Good' ? 'good' : (t==='Watch' ? 'watch' : 'service');
+
+  document.getElementById('kNVehicles').textContent = fleet.n_vehicles;
+  const totalKm = vehicles.reduce((s,v)=>s+v.week_km,0);
+  document.getElementById('kKm').innerHTML = Math.round(totalKm).toLocaleString() + '<small> km</small>';
+  const odos = vehicles.map(v=>v.Odometer_KM_Start_of_Week);
+  document.getElementById('kOdoRange').textContent = `Odometers span ${Math.min(...odos).toLocaleString()}–${Math.max(...odos).toLocaleString()} km`;
+  document.getElementById('kR2').textContent = fleet.regression.r2.toFixed(2);
+
+  const counts = {Good:0, Watch:0, 'Service Now':0};
+  vehicles.forEach(v=> counts[v.health_tier]++);
+  document.getElementById('cGood').textContent = counts['Good'];
+  document.getElementById('cWatch').textContent = counts['Watch'];
+  document.getElementById('cService').textContent = counts['Service Now'];
+
+  renderGauge(document.getElementById('fleetGauge'), {
+    value: fleet.avg_health_score, min:0, max:100,
+    bands:[
+      {from:0, to:fleet.tercile_cuts_vehicle[0], color:'#4FB37C'},
+      {from:fleet.tercile_cuts_vehicle[0], to:fleet.tercile_cuts_vehicle[1], color:'#E3A83B'},
+      {from:fleet.tercile_cuts_vehicle[1], to:100, color:'#E2543D'},
+    ],
+    size:120
+  });
+  renderDonut(document.getElementById('tierDonut'), [
+    {label:'Good', value:counts['Good'], color:'#4FB37C'},
+    {label:'Watch', value:counts['Watch'], color:'#E3A83B'},
+    {label:'Service now', value:counts['Service Now'], color:'#E2543D'},
+  ], 76);
+
+  // ---------- leaderboard ----------
+  let sortKey = 'health_risk_score';
+  let selectedId = vehicles[0].Vehicle_ID;
+
+  function buildBoard(){
+    const sorted = vehicles.slice().sort((a,b)=> b[sortKey]-a[sortKey]);
+    const board = document.getElementById('board');
+    board.innerHTML='';
+    const maxVal = Math.max(...vehicles.map(v=>v[sortKey]));
+    sorted.forEach((v, idx)=>{
+      const row = document.createElement('div');
+      row.className = 'board-row' + (v.Vehicle_ID===selectedId ? ' selected':'');
+      const barVal = v[sortKey];
+      const barPct = Math.max(4, barVal/maxVal*100);
+      row.innerHTML = `
+        <div class="rank-num">${idx+1}</div>
+        <div class="board-mid">
+          <div class="board-name-row">
+            <span class="board-name">${v.Vehicle_ID} · ${v.Make} ${v.Model}</span>
+            <span class="board-sub">${v.Odometer_KM_Start_of_Week.toLocaleString()}km</span>
+          </div>
+          <div class="board-bar-track"><div class="board-bar-fill" style="width:${barPct}%; background:${tierColor(v.health_tier)}"></div></div>
+        </div>
+        <div class="board-score" style="color:${tierColor(v.health_tier)}">${sortKey==='health_risk_score'?v.health_risk_score:Math.round(barVal)}</div>
+      `;
+      row.addEventListener('click', ()=>{ selectedId = v.Vehicle_ID; buildBoard(); buildDetail(); });
+      board.appendChild(row);
+    });
+  }
+
+  document.querySelectorAll('.sort-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      document.querySelectorAll('.sort-btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      sortKey = btn.dataset.sort;
+      buildBoard();
+    });
+  });
+
+  // ---------- detail panel ----------
+  const fleetAvg = key => vehicles.reduce((s,v)=>s+v[key],0)/vehicles.length;
+
+  function buildDetail(){
+    const v = vehicles.find(x=>x.Vehicle_ID===selectedId);
+    const panel = document.getElementById('detailPanel');
+    panel.innerHTML = `
+      <div class="detail-header">
+        <div>
+          <div class="detail-name">${v.Vehicle_ID} — ${v.Make} ${v.Model}</div>
+          <div class="detail-meta">MFG ${v.Manufacture_Year} · ${v.Odometer_KM_Start_of_Week.toLocaleString()} km odometer · last serviced ${v.days_since_service} days ago</div>
+        </div>
+        <div class="detail-score">
+          <div class="detail-score-val" style="color:${tierColor(v.health_tier)}">${v.health_risk_score}</div>
+          <span class="tier-pill ${tierClass(v.health_tier)}"><span class="dot"></span>${v.health_tier}</span>
+        </div>
+      </div>
+      <div class="detail-grid">
+        <div id="radarBox"></div>
+        <div id="metricBars"></div>
+      </div>
+      <div class="narrative" id="narrativeBox"></div>
+    `;
+
+    renderRadar(document.getElementById('radarBox'), {
+      labels:['VIB. RESID.','VERT. VIB','STEER VIB','KM/SVC','DAYS/SVC'],
+      values:[v.n_vib_residual, v.n_accelz_std, v.n_steer_vib, v.n_km_since_service, v.n_days_since_service],
+      max:100, size:260, color: tierColor(v.health_tier)
+    });
+
+    const metricDefs = [
+      {label:'Vert. vibration', key:'accelz_std', unit:'g', fmt:3},
+      {label:'Vib. residual', key:'vibration_residual', unit:'g', fmt:3},
+      {label:'Steer vibration', key:'steer_vibration', unit:'°/s', fmt:2},
+      {label:'Est km/service', key:'est_km_since_service', unit:'km', fmt:0},
+      {label:'Days/service', key:'days_since_service', unit:'d', fmt:0},
+    ];
+    const bars = document.getElementById('metricBars');
+    const ranges = {};
+    metricDefs.forEach(m => {
+      const vals = vehicles.map(x=>x[m.key]);
+      ranges[m.key] = {min: Math.min(...vals), max: Math.max(...vals)};
+    });
+    bars.innerHTML = metricDefs.map(m=>{
+      const val = v[m.key];
+      const avg = fleetAvg(m.key);
+      const {min,max} = ranges[m.key];
+      const pct = Math.min(100, Math.max(0,(val-min)/(max-min)*100));
+      const avgPct = Math.min(100, Math.max(0,(avg-min)/(max-min)*100));
+      return `<div class="metric-row">
+        <div class="metric-label">${m.label}</div>
+        <div class="metric-track">
+          <div class="metric-fill" style="width:${pct}%; background:${tierColor(v.health_tier)}"></div>
+          <div class="metric-avgmark" style="left:${avgPct}%" title="fleet avg ${fmtNum(avg,m.fmt)}"></div>
+        </div>
+        <div class="metric-val">${fmtNum(val,m.fmt)}${m.unit}</div>
+      </div>`;
+    }).join('') + `<div style="font-family:var(--mono);font-size:10px;color:var(--text-dim);margin-top:8px;">▏ marker = fleet average</div>`;
+
+    const residualNote = v.vibration_residual > 0
+      ? `vibrating <b>${fmtNum(v.vibration_residual,3)}g more</b> than its odometer reading alone would predict`
+      : `vibrating <b>${fmtNum(Math.abs(v.vibration_residual),3)}g less</b> than its odometer reading would predict — in line with, or better than, expected wear`;
+    document.getElementById('narrativeBox').innerHTML = `
+      This ${v.Make} ${v.Model} has covered <b>${v.Odometer_KM_Start_of_Week.toLocaleString()} km</b> and was last serviced
+      <b>${v.days_since_service} days</b> ago, with an estimated <b>${fmtNum(v.est_km_since_service,0)} km</b> ridden since.
+      Its vertical vibration signature (${fmtNum(v.accelz_std,3)}g std-dev) means it is ${residualNote}, which is why it lands in the
+      <b style="color:${tierColor(v.health_tier)}">${v.health_tier}</b> tier, ranked <b>#${v.rank}</b> of 30 by health risk.
+    `;
+  }
+
+  buildBoard();
+  buildDetail();
+
+  // ---------- scatter ----------
+  const points = vehicles.map(v=>({
+    x: v.Odometer_KM_Start_of_Week,
+    y: v.accelz_std,
+    r: 5 + Math.min(9, v.steer_vibration*1.5),
+    color: tierColor(v.health_tier),
+    tooltip: `<b>${v.Vehicle_ID} · ${v.Make} ${v.Model}</b>${v.Odometer_KM_Start_of_Week.toLocaleString()} km · vib ${fmtNum(v.accelz_std,3)}g<br>residual ${v.vibration_residual>=0?'+':''}${fmtNum(v.vibration_residual,3)}g · ${v.health_tier}`
+  }));
+  renderScatter(document.getElementById('scatter'), {
+    points, xLabel:'ODOMETER (KM)', yLabel:'VERTICAL VIBRATION (Accel_Z STD, g)',
+    tooltipEl: document.getElementById('scatterTip'),
+    regression: {slope: fleet.regression.slope, intercept: fleet.regression.intercept},
+    yFmt: v => v.toFixed(2)
+  });
+
+  document.getElementById('lastEl').textContent = 'Generated from VEXAR_Fleet_Dataset · ' + fleet.n_telemetry_rows.toLocaleString() + ' telemetry rows analysed';
+})();
+
+</script>
+</body>
+</html>
